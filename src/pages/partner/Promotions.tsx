@@ -25,7 +25,7 @@ const MISSING_FIELD_LABELS: Record<string, string> = {
 export default function PartnerPromotions() {
   const { partner, refreshProfile } = useAuth()
   const [promotions, setPromotions] = useState<Promotion[]>([])
-  const [form, setForm] = useState({ title: '', description: '', image_url: '', normal_price: '', subscriber_price: '', valid_until: '', quantity: '' })
+  const [form, setForm] = useState({ title: '', description: '', image_url: '', normal_price: '', subscriber_price: '', valid_until: '', quantity: '', isCoupon: false, discountPct: '' })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
@@ -79,6 +79,17 @@ export default function PartnerPromotions() {
     e.preventDefault()
     if (!partner || !form.valid_until) return
     setError(null)
+
+    const discountPct = form.isCoupon ? Number(form.discountPct || 0) : null
+    if (form.isCoupon && (discountPct === null || discountPct < 50 || discountPct > 100)) {
+      setError('Pra oferecer como cupom, o desconto precisa ser entre 50% e 100%.')
+      return
+    }
+    if (form.isCoupon && Number(form.normal_price || 0) <= 0) {
+      setError('Pra oferecer como cupom, informe o preço normal (é sobre ele que o desconto do cupom é calculado).')
+      return
+    }
+
     setSaving(true)
     const { error: insertError } = await supabase.from('promotions').insert({
       partner_id: partner.id,
@@ -87,6 +98,7 @@ export default function PartnerPromotions() {
       image_url: form.image_url || null,
       normal_price: Number(form.normal_price || 0),
       subscriber_price: Number(form.subscriber_price || 0),
+      discount_pct: discountPct,
       valid_until: form.valid_until,
       quantity: Math.max(0, Number(form.quantity || 0)),
       // Produto vai ao ar na hora — não passa mais por aprovação de
@@ -101,7 +113,7 @@ export default function PartnerPromotions() {
         : 'Não foi possível enviar o produto. Tente novamente.')
       return
     }
-    setForm({ title: '', description: '', image_url: '', normal_price: '', subscriber_price: '', valid_until: '', quantity: '' })
+    setForm({ title: '', description: '', image_url: '', normal_price: '', subscriber_price: '', valid_until: '', quantity: '', isCoupon: false, discountPct: '' })
     load()
   }
 
@@ -206,6 +218,33 @@ export default function PartnerPromotions() {
             você recebe <span className="text-emerald-400 font-semibold">{formatBRL(Number(form.subscriber_price) * (1 - (partner?.commission_pct ?? 15) / 100))}</span> líquido por unidade.
           </p>
         )}
+
+        <div className="sm:col-span-2 rounded-lg bg-ink-950/50 border border-ink-800 p-3 space-y-2">
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={form.isCoupon} onChange={(e) => setForm({ ...form, isCoupon: e.target.checked })} />
+            Oferecer como cupom (Brinde)
+          </label>
+          <p className="text-xs text-white/40">
+            Produto marcado como cupom entra na cota mensal de 10 cupons do assinante/comerciante (até 1 por mês neste
+            seu estabelecimento). O desconto do cupom é calculado sobre o <strong>preço normal</strong> — se não for 100%,
+            a pessoa paga a diferença.
+          </p>
+          {form.isCoupon && (
+            <div>
+              <label className="label !text-xs">Desconto do cupom (50% a 100%)</label>
+              <input
+                className="input !py-2 text-sm !w-32"
+                type="number"
+                min={50}
+                max={100}
+                step={1}
+                placeholder="100"
+                value={form.discountPct}
+                onChange={(e) => setForm({ ...form, discountPct: e.target.value })}
+              />
+            </div>
+          )}
+        </div>
         <div className="sm:col-span-2">
           <label className="label">Válida até</label>
           <input className="input" type="date" required value={form.valid_until} onChange={(e) => setForm({ ...form, valid_until: e.target.value })} />
@@ -241,6 +280,7 @@ export default function PartnerPromotions() {
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
+              {!!p.discount_pct && <span className="pill bg-gold-400/15 text-gold-300">Cupom {p.discount_pct}%</span>}
               <StatusBadge status={p.status} />
               <button
                 onClick={() => remove(p.id)}
