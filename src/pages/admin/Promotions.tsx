@@ -9,7 +9,7 @@ import { formatDate } from '../../lib/format'
 
 const STATUS_OPTIONS: PromotionStatus[] = ['draft', 'pending_approval', 'approved', 'rejected', 'suspended', 'expired']
 
-const emptyEdit = { title: '', description: '', image_url: '', normal_price: '', subscriber_price: '', valid_until: '' }
+const emptyEdit = { title: '', description: '', image_url: '', normal_price: '', subscriber_price: '', discount_pct: '', valid_until: '' }
 
 export default function AdminPromotions() {
   const [promotions, setPromotions] = useState<any[]>([])
@@ -39,6 +39,7 @@ export default function AdminPromotions() {
       image_url: p.image_url ?? '',
       normal_price: String(p.normal_price ?? ''),
       subscriber_price: String(p.subscriber_price ?? ''),
+      discount_pct: p.discount_pct != null ? String(p.discount_pct) : '',
       valid_until: p.valid_until ?? '',
     })
   }
@@ -51,6 +52,7 @@ export default function AdminPromotions() {
       image_url: edit.image_url || null,
       normal_price: Number(edit.normal_price || 0),
       subscriber_price: Number(edit.subscriber_price || 0),
+      discount_pct: edit.discount_pct ? Number(edit.discount_pct) : null,
       valid_until: edit.valid_until,
     }).eq('id', id)
     setSavingEdit(false)
@@ -94,6 +96,7 @@ export default function AdminPromotions() {
                 </div>
               </div>
               <div className="flex items-center gap-2">
+                {!!p.discount_pct && <span className="pill bg-gold-400/15 text-gold-300">Cupom {p.discount_pct}%</span>}
                 <StatusBadge status={p.status} />
                 {editingId !== p.id && <button onClick={() => startEdit(p)} className="text-xs text-gold-400 font-medium">Editar</button>}
                 {p.status === 'pending_approval' && (
@@ -117,6 +120,7 @@ export default function AdminPromotions() {
                 <input className="input" placeholder="Descrição" value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} />
                 <input className="input" type="number" step="0.01" placeholder="Preço normal" value={edit.normal_price} onChange={(e) => setEdit({ ...edit, normal_price: e.target.value })} />
                 <input className="input" type="number" step="0.01" placeholder="Preço assinante" value={edit.subscriber_price} onChange={(e) => setEdit({ ...edit, subscriber_price: e.target.value })} />
+                <input className="input" type="number" min={50} max={100} placeholder="Desconto do cupom (50-100%, vazio = não é cupom)" value={edit.discount_pct} onChange={(e) => setEdit({ ...edit, discount_pct: e.target.value })} />
                 <input className="input" type="date" value={edit.valid_until} onChange={(e) => setEdit({ ...edit, valid_until: e.target.value })} />
                 <div className="sm:col-span-2 flex gap-2">
                   <button onClick={() => saveEdit(p.id)} disabled={savingEdit} className="btn-gold !py-2 !px-3 text-xs">{savingEdit ? 'Salvando...' : 'Salvar alterações'}</button>

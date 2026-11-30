@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ChevronLeft, Copy, CreditCard, MapPin, Minus, Percent, Plus, QrCode, ShoppingBag, ShoppingCart, Trash2, Wallet } from 'lucide-react'
+import { ChevronLeft, Copy, CreditCard, MapPin, Minus, Percent, Plus, QrCode, ShoppingBag, ShoppingCart, Ticket, Trash2, Wallet } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import type { Partner, Promotion } from '../../lib/types'
 import { formatBRL, formatDate, maskCardNumber, maskCardExpiry } from '../../lib/format'
@@ -40,6 +40,20 @@ export default function SubscriberPartnerProducts() {
   const [cardAddressNumber, setCardAddressNumber] = useState('')
   const { available: walletAvailable, reload: reloadWallet } = useWallet()
 
+  // Cupom: resgate de 1 produto só, fora do carrinho normal — o preço
+  // vem do desconto da própria promoção (50% a 100% sobre o preço
+  // normal), não do preço assinante. Reaproveita o mesmo modal de
+  // checkout (Pix/cartão/saldo), só que com 1 item fixo em vez do carrinho.
+  const [couponPromo, setCouponPromo] = useState<Promotion | null>(null)
+  const [couponStatus, setCouponStatus] = useState<{ used_this_month: number; remaining: number; is_first_free: boolean; tier: string } | null>(null)
+
+  function loadCouponStatus() {
+    supabase.rpc('coupon_status').then(({ data }) => {
+      const row = Array.isArray(data) ? data[0] : data
+      if (row) setCouponStatus(row)
+    })
+  }
+
   function load() {
     if (!id) return
     setLoading(true)
@@ -51,9 +65,28 @@ export default function SubscriberPartnerProducts() {
       setProducts((promos as Promotion[]) ?? [])
       setLoading(false)
     })
+    loadCouponStatus()
   }
 
   useEffect(() => { load() }, [id])
+
+  function isCouponEligible(p: Promotion) {
+    return !!p.normal_price && p.normal_price > 0 && p.discount_pct != null && p.discount_pct >= 50 && p.discount_pct <= 100
+  }
+
+  function couponPrice(p: Promotion) {
+    return Math.round(p.normal_price! * (100 - p.discount_pct!)) / 100
+  }
+
+  function openCoupon(p: Promotion) {
+    setCouponPromo(p)
+    setMethod('pix')
+    setStep('form')
+    setError(null)
+    setPixCode('')
+    setPixQrCode('')
+    setCartOpen(true)
+  }
 
   function addToCart(p: Promotion) {
     setCart((c) => {
@@ -93,15 +126,20 @@ export default function SubscriberPartnerProducts() {
 
   function closeCart() {
     setCartOpen(false)
+    setCouponPromo(null)
+  }
+
+  function checkoutItems() {
+    if (couponPromo) return [{ promotion_id: couponPromo.id, quantity: 1 }]
+    return cart.map((i) => ({ promotion_id: i.promotion.id, quantity: i.qty }))
   }
 
   async function submitPix() {
-    if (!cart.length) return
+    if (!couponPromo && !cart.length) return
     setBusy(true)
     setError(null)
-    const items = cart.map((i) => ({ promotion_id: i.promotion.id, quantity: i.qty }))
     const { data: payment, error: orderError } = await supabase.rpc('create_product_order_cart', {
-      p_items: items, p_payment_method: 'pix',
+      p_items: checkoutItems(), p_payment_method: 'pix', p_use_coupon: !!couponPromo,
     })
     if (orderError || !payment) {
       setBusy(false)
@@ -109,6 +147,14 @@ export default function SubscriberPartnerProducts() {
       return
     }
     setCart([])
+    // Cupom de 100% de desconto já sai confirmado (valor zero) — não
+    // existe cobrança Pix nenhuma pra gerar, só mostrar a conclusão.
+    if ((payment as any).status === 'confirmed') {
+      setBusy(false)
+      setStep('done')
+      load()
+      return
+    }
     const { data: charge, error: chargeError } = await supabase.functions.invoke('asaas-create-pix-charge', { body: { payment_id: (payment as any).id } })
     setBusy(false)
     if (chargeError || !charge?.pix_code) {
@@ -122,12 +168,11 @@ export default function SubscriberPartnerProducts() {
   }
 
   async function submitCard() {
-    if (!cart.length) return
+    if (!couponPromo && !cart.length) return
     setBusy(true)
     setError(null)
-    const items = cart.map((i) => ({ promotion_id: i.promotion.id, quantity: i.qty }))
     const { data: payment, error: orderError } = await supabase.rpc('create_product_order_cart', {
-      p_items: items, p_payment_method: 'credit_card',
+      p_items: checkoutItems(), p_payment_method: 'credit_card', p_use_coupon: !!couponPromo,
     })
     if (orderError || !payment) {
       setBusy(false)
@@ -135,6 +180,7 @@ export default function SubscriberPartnerProducts() {
       return
     }
     setCart([])
+    if ((payment as any).status === 'confirmed') { setBusy(false); setStep('done'); load(); return }
     const [expMonth, expYearShort] = cardExpiry.split('/')
     const { data: charge, error: chargeError } = await supabase.functions.invoke('asaas-charge-card', {
       body: {
@@ -157,12 +203,11 @@ export default function SubscriberPartnerProducts() {
   }
 
   async function submitWallet() {
-    if (!cart.length) return
+    if (!couponPromo && !cart.length) return
     setBusy(true)
     setError(null)
-    const items = cart.map((i) => ({ promotion_id: i.promotion.id, quantity: i.qty }))
     const { data: payment, error: orderError } = await supabase.rpc('create_product_order_cart', {
-      p_items: items, p_payment_method: 'wallet',
+      p_items: checkoutItems(), p_payment_method: 'wallet', p_use_coupon: !!couponPromo,
     })
     setBusy(false)
     if (orderError || !payment) {
@@ -190,6 +235,11 @@ export default function SubscriberPartnerProducts() {
       INSUFFICIENT_BALANCE: 'Saldo insuficiente para pagar essa compra. Escolha Pix ou cartão, ou reduza a quantidade.',
       PARTNER_MISMATCH: 'O carrinho só pode ter produtos do mesmo parceiro.',
       EMPTY_CART: 'Adicione pelo menos um produto ao carrinho.',
+      COUPON_NOT_ELIGIBLE: 'Esse produto não está mais disponível como cupom.',
+      COUPON_SINGLE_ITEM_ONLY: 'O cupom só pode ser usado em 1 produto por vez.',
+      COUPON_MONTHLY_LIMIT: 'Você já usou seus 10 cupons deste mês. Volta no mês que vem!',
+      COUPON_PARTNER_ALREADY_USED: 'Você já usou um cupom neste estabelecimento este mês — só 1 por parceiro.',
+      NOT_QUALIFIED_VIP: 'A partir do 2º cupom, é preciso estar qualificado no mínimo VIP (10 indicados diretos ativos no mês). Veja seu progresso em Indique aqui.',
     }
     return map[message ?? ''] ?? 'Não foi possível iniciar a compra. Tente novamente.'
   }
@@ -197,8 +247,8 @@ export default function SubscriberPartnerProducts() {
   if (loading) return <LoadingState dark label="Carregando catálogo..." />
   if (!partner) return <EmptyState dark icon={Percent} title="Parceiro não encontrado" />
 
-  const cartTotal = cart.reduce((s, i) => s + (i.promotion.subscriber_price ?? 0) * i.qty, 0)
-  const cartCount = cart.reduce((s, i) => s + i.qty, 0)
+  const cartTotal = couponPromo ? couponPrice(couponPromo) : cart.reduce((s, i) => s + (i.promotion.subscriber_price ?? 0) * i.qty, 0)
+  const cartCount = couponPromo ? 1 : cart.reduce((s, i) => s + i.qty, 0)
 
   return (
     <div className="space-y-4 pb-20">
@@ -219,6 +269,17 @@ export default function SubscriberPartnerProducts() {
         <Link to="/app/produtos/compras" className="btn-dark !px-3 !py-2 text-xs gap-1.5 shrink-0"><ShoppingBag size={14} /> Minhas compras</Link>
       </div>
 
+      {couponStatus && (
+        <p className="text-xs text-gold-300 bg-gold-400/10 rounded-lg px-3 py-2 flex items-center gap-1.5">
+          <Ticket size={13} className="shrink-0" />
+          {couponStatus.is_first_free
+            ? 'Seu 1º cupom é sempre livre, sem precisar ser VIP.'
+            : couponStatus.tier === 'none'
+              ? `Cupons este mês: ${couponStatus.used_this_month}/10 — a partir do 2º é preciso estar qualificado VIP.`
+              : `Cupons este mês: ${couponStatus.used_this_month}/10 disponíveis.`}
+        </p>
+      )}
+
       <div className="grid grid-cols-2 gap-3">
         {products.map((p) => {
           const inCart = cart.find((i) => i.promotion.id === p.id)
@@ -235,6 +296,9 @@ export default function SubscriberPartnerProducts() {
                 {!!p.subscriber_price && <span className="text-sm text-gold-400 font-bold">{formatBRL(p.subscriber_price)}</span>}
                 {!p.normal_price && !p.subscriber_price && !!p.discount_pct && <span className="text-sm text-gold-400 font-bold">{p.discount_pct}% OFF</span>}
               </div>
+              {isCouponEligible(p) && (
+                <p className="text-[11px] text-gold-300 font-semibold mt-0.5 flex items-center gap-1"><Ticket size={11} /> Cupom {p.discount_pct}% · você paga {formatBRL(couponPrice(p))}</p>
+              )}
               <p className="text-[11px] mt-1">
                 <span className={`font-semibold ${!p.quantity ? 'text-red-400' : p.quantity <= 5 ? 'text-gold-300' : 'text-emerald-400'}`}>
                   {!p.quantity ? 'Sem estoque' : p.quantity <= 5 ? `Só ${p.quantity} em estoque` : `${p.quantity} em estoque`}
@@ -258,6 +322,16 @@ export default function SubscriberPartnerProducts() {
                     Adicionar ao carrinho
                   </button>
                 )
+              )}
+              {isCouponEligible(p) && !inCart && (
+                <button
+                  type="button"
+                  disabled={!p.quantity || couponStatus?.remaining === 0 || (!couponStatus?.is_first_free && couponStatus?.tier === 'none')}
+                  onClick={() => openCoupon(p)}
+                  className="btn-dark w-full !py-1.5 text-xs mt-1.5 gap-1.5 disabled:opacity-40"
+                >
+                  <Ticket size={12} /> Resgatar com cupom
+                </button>
               )}
             </div>
           )
@@ -290,30 +364,48 @@ export default function SubscriberPartnerProducts() {
       <Modal open={cartOpen} onClose={closeCart} className="!max-w-sm">
         {step === 'form' && (
           <div className="space-y-4 text-ink-950">
-            <p className="font-semibold flex items-center gap-1.5"><ShoppingCart size={16} /> Seu carrinho</p>
+            <p className="font-semibold flex items-center gap-1.5">
+              {couponPromo ? <><Ticket size={16} /> Resgatar cupom</> : <><ShoppingCart size={16} /> Seu carrinho</>}
+            </p>
 
-            <div className="space-y-2 max-h-52 overflow-y-auto">
-              {cart.map((i) => (
-                <div key={i.promotion.id} className="flex items-center gap-2 border-b border-black/5 pb-2">
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium truncate">{i.promotion.title}</p>
-                    <p className="text-xs text-black/40">{formatBRL(i.promotion.subscriber_price ?? 0)} un.</p>
+            {couponPromo ? (
+              <div className="border-b border-black/5 pb-3">
+                <p className="text-sm font-medium">{couponPromo.title}</p>
+                <p className="text-xs text-black/40">
+                  <span className="line-through">{formatBRL(couponPromo.normal_price ?? 0)}</span> · cupom de {couponPromo.discount_pct}% de desconto
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-52 overflow-y-auto">
+                {cart.map((i) => (
+                  <div key={i.promotion.id} className="flex items-center gap-2 border-b border-black/5 pb-2">
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium truncate">{i.promotion.title}</p>
+                      <p className="text-xs text-black/40">{formatBRL(i.promotion.subscriber_price ?? 0)} un.</p>
+                    </div>
+                    <button type="button" onClick={() => decItem(i.promotion.id)} className="w-7 h-7 rounded-full border border-black/15 flex items-center justify-center shrink-0"><Minus size={12} /></button>
+                    <span className="w-5 text-center text-sm font-semibold">{i.qty}</span>
+                    <button type="button" disabled={i.qty >= i.promotion.quantity} onClick={() => incItem(i.promotion.id)} className="w-7 h-7 rounded-full border border-black/15 flex items-center justify-center shrink-0 disabled:opacity-30"><Plus size={12} /></button>
+                    <button type="button" onClick={() => removeItem(i.promotion.id)} className="text-red-500 shrink-0" aria-label="Remover"><Trash2 size={14} /></button>
                   </div>
-                  <button type="button" onClick={() => decItem(i.promotion.id)} className="w-7 h-7 rounded-full border border-black/15 flex items-center justify-center shrink-0"><Minus size={12} /></button>
-                  <span className="w-5 text-center text-sm font-semibold">{i.qty}</span>
-                  <button type="button" disabled={i.qty >= i.promotion.quantity} onClick={() => incItem(i.promotion.id)} className="w-7 h-7 rounded-full border border-black/15 flex items-center justify-center shrink-0 disabled:opacity-30"><Plus size={12} /></button>
-                  <button type="button" onClick={() => removeItem(i.promotion.id)} className="text-red-500 shrink-0" aria-label="Remover"><Trash2 size={14} /></button>
-                </div>
-              ))}
-              {!cart.length && <p className="text-sm text-black/40 py-4 text-center">Seu carrinho está vazio.</p>}
-            </div>
+                ))}
+                {!cart.length && <p className="text-sm text-black/40 py-4 text-center">Seu carrinho está vazio.</p>}
+              </div>
+            )}
 
             <div className="flex items-center justify-between border-t border-black/10 pt-3">
               <span className="text-sm text-black/50">Total</span>
               <span className="font-bold text-lg">{formatBRL(cartTotal)}</span>
             </div>
 
-            {!!cart.length && (
+            {couponPromo && cartTotal <= 0 && (
+              <>
+                {error && <p className="text-sm text-red-500">{error}</p>}
+                <button onClick={submitWallet} disabled={busy} className="btn-gold w-full">{busy ? 'Resgatando...' : 'Confirmar resgate grátis'}</button>
+              </>
+            )}
+
+            {(!!cart.length || (!!couponPromo && cartTotal > 0)) && (
               <>
                 <div className="grid grid-cols-3 gap-2">
                   <button type="button" onClick={() => setMethod('pix')} className={`flex flex-col items-center justify-center gap-1 rounded-lg py-2 text-xs font-medium border transition ${method === 'pix' ? 'border-gold-400 bg-gold-400/10 text-gold-700' : 'border-black/10 text-black/50'}`}>
