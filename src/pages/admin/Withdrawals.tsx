@@ -226,7 +226,7 @@ export default function AdminWithdrawals() {
         <table className="w-full text-sm min-w-[720px]">
           <thead>
             <tr className="text-left text-white/40 text-xs uppercase">
-              <th className="pb-3">Assinante</th><th className="pb-3">Valor</th><th className="pb-3">Chave Pix</th><th className="pb-3">Status</th><th className="pb-3">Solicitado</th><th className="pb-3">Ação</th>
+              <th className="pb-3">Assinante</th><th className="pb-3">Valor</th><th className="pb-3">Líquido a pagar (taxa 3%)</th><th className="pb-3">Chave Pix</th><th className="pb-3">Status</th><th className="pb-3">Solicitado</th><th className="pb-3">Ação</th>
             </tr>
           </thead>
           <tbody>
@@ -234,6 +234,7 @@ export default function AdminWithdrawals() {
               <tr key={w.id} className="border-t border-ink-800">
                 <td className="py-3">{w.user?.full_name}</td>
                 <td className="py-3 font-semibold">{formatBRL(w.amount)}</td>
+                <td className="py-3 text-gold-400 font-semibold">{formatBRL(w.net_amount ?? w.amount)}</td>
                 <td className="py-3 text-white/50 text-xs">{w.pix_key}</td>
                 <td className="py-3"><StatusBadge status={w.status} /></td>
                 <td className="py-3 text-white/50">{formatDateTime(w.requested_at)}</td>
@@ -250,7 +251,7 @@ export default function AdminWithdrawals() {
                 </td>
               </tr>
             ))}
-            {!rows.length && <tr><td colSpan={6}><EmptyState dark icon={Landmark} title="Nenhuma solicitação de saque" className="py-8" /></td></tr>}
+            {!rows.length && <tr><td colSpan={7}><EmptyState dark icon={Landmark} title="Nenhuma solicitação de saque" className="py-8" /></td></tr>}
           </tbody>
         </table>
       </div>

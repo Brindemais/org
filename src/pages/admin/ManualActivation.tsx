@@ -1,10 +1,11 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { KeyRound, Search, User as UserIcon, Store } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { maskCPF } from '../../lib/format'
 import type { SubscriptionPlan } from '../../lib/types'
 
 interface Result { id: string; role: 'subscriber' | 'partner'; full_name: string; cpf: string | null; email: string | null }
+interface PendingPartnerRow { partner_id: string; trade_name: string; email: string | null; staff_profile_id: string; staff_name: string; staff_cpf: string | null }
 
 // Ativa uma assinatura (assinante) ou o status de anunciante (parceiro)
 // sem passar pela Asaas — pagamento combinado por fora, cortesia, migração
@@ -22,6 +23,37 @@ export default function AdminManualActivation() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
+
+  const [pendingPartners, setPendingPartners] = useState<PendingPartnerRow[]>([])
+  const [loadingPending, setLoadingPending] = useState(true)
+
+  async function loadPendingPartners() {
+    setLoadingPending(true)
+    const { data } = await supabase
+      .from('partners')
+      .select('id, trade_name, email, is_advertiser, advertiser_expires_at, partner_staff(profile_id, profile:profile_id(full_name, cpf))')
+      .order('created_at', { ascending: false })
+      .limit(200)
+    const rows: PendingPartnerRow[] = ((data as any[]) ?? [])
+      .filter((p) => !p.is_advertiser || (p.advertiser_expires_at && new Date(p.advertiser_expires_at) <= new Date()))
+      .map((p) => ({
+        partner_id: p.id,
+        trade_name: p.trade_name,
+        email: p.email,
+        staff_profile_id: p.partner_staff?.[0]?.profile_id ?? '',
+        staff_name: p.partner_staff?.[0]?.profile?.full_name ?? '(sem usuário vinculado)',
+        staff_cpf: p.partner_staff?.[0]?.profile?.cpf ?? null,
+      }))
+    setPendingPartners(rows)
+    setLoadingPending(false)
+  }
+
+  useEffect(() => { loadPendingPartners() }, [])
+
+  function selectPendingPartner(row: PendingPartnerRow) {
+    if (!row.staff_profile_id) return
+    selectResult({ id: row.staff_profile_id, role: 'partner', full_name: row.staff_name, cpf: row.staff_cpf, email: row.email })
+  }
 
   async function runSearch(e: FormEvent) {
     e.preventDefault()
@@ -94,6 +126,7 @@ export default function AdminManualActivation() {
       return
     }
     setDone(`Status de anunciante ativado para ${selected.full_name}.`)
+    loadPendingPartners()
   }
 
   return (
@@ -101,6 +134,37 @@ export default function AdminManualActivation() {
       <div>
         <h1 className="font-display text-2xl font-semibold flex items-center gap-2"><KeyRound size={22} className="text-gold-400" /> Ativação manual</h1>
         <p className="text-white/50 text-sm">Ative assinatura de assinante ou status de anunciante de parceiro sem passar pela Asaas, sempre com um motivo registrado.</p>
+      </div>
+
+      <div className="card space-y-3">
+        <p className="font-semibold text-sm flex items-center gap-2">
+          <Store size={15} className="text-gold-400" /> Parceiros pendentes de ativação
+          {pendingPartners.length > 0 && <span className="pill bg-gold-400/15 text-gold-300">{pendingPartners.length}</span>}
+        </p>
+        {loadingPending ? (
+          <p className="text-xs text-white/40">Carregando...</p>
+        ) : !pendingPartners.length ? (
+          <p className="text-xs text-white/40">Nenhum parceiro pendente agora.</p>
+        ) : (
+          <div className="divide-y divide-ink-800">
+            {pendingPartners.map((row) => (
+              <button
+                key={row.partner_id}
+                type="button"
+                disabled={!row.staff_profile_id}
+                onClick={() => selectPendingPartner(row)}
+                className="w-full text-left py-2.5 flex items-center gap-3 first:pt-0 last:pb-0 disabled:opacity-40"
+              >
+                <Store size={15} className="text-gold-400 shrink-0" />
+                <div className="flex-1">
+                  <p className="text-sm">{row.trade_name}</p>
+                  <p className="text-xs text-white/40">{row.staff_name}{row.email ? ` · ${row.email}` : ''}</p>
+                </div>
+                {selected?.id === row.staff_profile_id && <span className="pill bg-gold-400/15 text-gold-300">Selecionado</span>}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       <form onSubmit={runSearch} className="card space-y-3">

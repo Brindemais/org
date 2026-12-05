@@ -37,6 +37,10 @@ function signupErrorMessage(message: string): string {
   if (message.includes('REFERRAL_REQUIRED') || message.includes('REFERRER_NOT_FOUND')) return 'Código de indicação inválido ou não encontrado.'
   if (message.includes('REFERRAL_LOGIN_TAKEN')) return 'Seu link de indicação já está em uso, escolha outro.'
   if (message.includes('REFERRAL_LOGIN_TOO_SHORT')) return 'Seu link de indicação precisa ter pelo menos 3 letras ou números.'
+  if (message.includes('COUPON_NOT_FOUND')) return 'Esse cupom não existe. Confira o código com o estabelecimento.'
+  if (message.includes('COUPON_ALREADY_USED')) return 'Esse cupom já foi usado por outra pessoa.'
+  if (message.includes('COUPON_PARTNER_INACTIVE')) return 'Esse cupom não está mais disponível (o estabelecimento não está ativo).'
+  if (message.includes('COUPON_PARTNER_MISMATCH')) return 'Esse cupom só vale para quem foi indicado diretamente por esse mesmo estabelecimento.'
   return 'Erro ao concluir cadastro: ' + message
 }
 
@@ -68,6 +72,7 @@ export default function Signup() {
   const [referralCode, setReferralCode] = useState(params.get('ref') ?? '')
   const [myReferralCode, setMyReferralCode] = useState('')
   const [referralValid, setReferralValid] = useState(false)
+  const [signupCoupon, setSignupCoupon] = useState(params.get('cupom') ?? '')
 
   const [code, setCode] = useState('')
   const [resent, setResent] = useState(false)
@@ -102,12 +107,24 @@ export default function Signup() {
       p_email: email,
       p_referral_code: referralCode,
       p_my_referral_code: myReferralCode,
+      p_signup_coupon_code: signupCoupon.trim() || null,
     })
     if (rpcError) {
       setError(signupErrorMessage(rpcError.message))
       return false
     }
     return true
+  }
+
+  function afterSignupComplete() {
+    // Cupom de assinatura grátis já deixa a assinatura ativa por 30 dias
+    // lá no complete_signup — não existe cobrança nenhuma pra fazer, então
+    // pula direto o passo de escolher plano/pagamento.
+    if (signupCoupon.trim()) {
+      navigate('/app')
+      return
+    }
+    setStep(3)
   }
 
   async function handleStep1(e: FormEvent) {
@@ -117,7 +134,7 @@ export default function Signup() {
     if (!isValidEmail(email)) return setError('Digite um e-mail válido.')
     if (!isValidPhone(phone)) return setError('Digite um celular válido, com DDD.')
     if (!birthDate || calcAge(birthDate) < 18) return setError('É necessário ser maior de 18 anos para se cadastrar.')
-    if (!referralValid) return setError('Preencha quem indicou você e escolha seu link de indicação antes de continuar.')
+    if (!referralValid && !signupCoupon.trim()) return setError('Preencha quem indicou você e escolha seu link de indicação antes de continuar (ou informe um cupom de desconto).')
     if (!accepted) return setError('É necessário aceitar os Termos de Uso e a Política de Privacidade.')
 
     setLoading(true)
@@ -176,7 +193,7 @@ export default function Signup() {
       const ok = await runCompleteSignup()
       setLoading(false)
       if (!ok) return
-      setStep(3)
+      afterSignupComplete()
       return
     }
     setLoading(false)
@@ -196,7 +213,7 @@ export default function Signup() {
     const ok = await runCompleteSignup()
     setLoading(false)
     if (!ok) return
-    setStep(3)
+    afterSignupComplete()
   }
 
   async function resendCode() {
@@ -344,6 +361,19 @@ export default function Signup() {
               onValidityChange={setReferralValid}
             />
 
+            <div>
+              <label className="label-light">Possui um cupom de desconto? (opcional)</label>
+              <input
+                className="input-light"
+                value={signupCoupon}
+                onChange={(e) => setSignupCoupon(e.target.value.toUpperCase())}
+                placeholder="Código do estabelecimento"
+              />
+              {signupCoupon.trim() && (
+                <p className="text-xs text-gold-600 mt-1">Com um cupom válido, seu 1º mês de assinatura sai grátis.</p>
+              )}
+            </div>
+
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="label-light">CPF ou CNPJ</label>
@@ -372,7 +402,7 @@ export default function Signup() {
               <Link to="/privacidade" target="_blank" className="text-gold-600 underline">Política de Privacidade</Link>.
             </label>
             {error && <p className="text-sm text-red-500">{error}</p>}
-            <button type="submit" disabled={loading || !referralValid} className="btn-gold w-full">{loading ? 'Enviando...' : 'Continuar'}</button>
+            <button type="submit" disabled={loading || (!referralValid && !signupCoupon.trim())} className="btn-gold w-full">{loading ? 'Enviando...' : 'Continuar'}</button>
             <p className="text-center text-sm text-black/40">Já tem uma conta? <Link to="/entrar/assinante" className="text-gold-600">Entrar</Link></p>
           </form>
         )}
