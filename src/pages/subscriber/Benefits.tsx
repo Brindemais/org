@@ -17,6 +17,11 @@ interface GiftOption { name: string; image_url: string | null }
 
 export default function SubscriberBenefits() {
   const { subscription, pickup, reload, benefitsBlocked } = useSubscription()
+  // useSubscription() só traz a retirada mais recente do ciclo — mas agora
+  // dá pra ter uma retirada ativa em cada parceiro diferente no mesmo mês,
+  // então o botão "Escolher" precisa travar só no parceiro já escolhido,
+  // não a tela inteira.
+  const [pickedPartnerIds, setPickedPartnerIds] = useState<Set<string>>(new Set())
   const [partners, setPartners] = useState<BenefitPartner[]>([])
   const [giftsByPartner, setGiftsByPartner] = useState<Record<string, GiftOption[]> | null>(null)
   const [category, setCategory] = useState<string>('')
@@ -26,6 +31,21 @@ export default function SubscriberBenefits() {
   const [zoomedGift, setZoomedGift] = useState<GiftOption | null>(null)
   const navigate = useNavigate()
   const geo = useGeolocation()
+
+  function loadPickedPartners() {
+    if (!subscription) { setPickedPartnerIds(new Set()); return }
+    const now = new Date()
+    supabase
+      .from('pickups')
+      .select('partner_id')
+      .eq('subscription_id', subscription.id)
+      .eq('cycle_month', now.getMonth() + 1)
+      .eq('cycle_year', now.getFullYear())
+      .in('status', ['reserved', 'ready', 'withdrawn'])
+      .then(({ data }) => setPickedPartnerIds(new Set((data ?? []).map((r: any) => r.partner_id))))
+  }
+
+  useEffect(() => { loadPickedPartners() }, [subscription?.id])
 
   useEffect(() => {
     setLoading(true)
@@ -85,14 +105,14 @@ export default function SubscriberBenefits() {
     if (rpcError) {
       const map: Record<string, string> = {
         PARTNER_OUT_OF_STOCK: 'Este parceiro está sem brindes disponíveis no momento. Escolha outro.',
-        PICKUP_ALREADY_CHOSEN: 'Você já escolheu um ponto de retirada neste ciclo.',
+        PICKUP_ALREADY_CHOSEN: 'Você já escolheu uma retirada neste estabelecimento este mês. Escolha outro parceiro.',
         SUBSCRIPTION_NOT_ACTIVE: 'Sua assinatura precisa estar ativa para escolher a retirada.',
-        NOT_QUALIFIED_VIP: 'A partir da segunda retirada, é preciso estar qualificado no mínimo VIP (10 indicados diretos ativos no mês). Veja seu progresso em Indique aqui.',
       }
       setError(map[rpcError.message] ?? 'Não foi possível reservar este parceiro.')
       return
     }
     await reload()
+    loadPickedPartners()
     navigate('/app/retirada')
   }
 
@@ -123,7 +143,11 @@ export default function SubscriberBenefits() {
           <p className="font-semibold flex items-center gap-1.5"><Store size={16} className="text-gold-400" /> Escolha seu ponto de retirada</p>
         </div>
 
-        {pickup && <p className="text-xs bg-gold-400/10 text-gold-300 rounded-lg px-3 py-2 mb-3">Você já possui uma retirada reservada neste ciclo.</p>}
+        {pickedPartnerIds.size > 0 && (
+          <p className="text-xs bg-gold-400/10 text-gold-300 rounded-lg px-3 py-2 mb-3">
+            Você já tem {pickedPartnerIds.size} retirada{pickedPartnerIds.size > 1 ? 's' : ''} reservada{pickedPartnerIds.size > 1 ? 's' : ''} este mês. Pode escolher mais parceiros, só não repete o mesmo estabelecimento.
+          </p>
+        )}
         {!subscription && <p className="text-xs bg-white/5 text-white/50 rounded-lg px-3 py-2 mb-3">Ative sua assinatura para escolher um ponto de retirada.</p>}
         {error && <p className="text-xs bg-red-500/10 text-red-400 rounded-lg px-3 py-2 mb-3">{error}</p>}
         {geo.status === 'denied' && (
@@ -177,11 +201,11 @@ export default function SubscriberBenefits() {
                   </button>
                 ) : null}
                 <button
-                  disabled={!!pickup || !subscription || choosing === p.id}
+                  disabled={pickedPartnerIds.has(p.id) || !subscription || choosing === p.id}
                   onClick={() => choosePartner(p.id)}
                   className="btn-gold !px-3 !py-2 text-xs shrink-0"
                 >
-                  {choosing === p.id ? '...' : 'Escolher'}
+                  {choosing === p.id ? '...' : pickedPartnerIds.has(p.id) ? 'Já escolhido' : 'Escolher'}
                 </button>
               </div>
             )

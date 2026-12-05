@@ -161,6 +161,8 @@ export interface Withdrawal {
   id: string
   user_id: string
   amount: number
+  fee_amount: number
+  net_amount: number
   pix_key: string
   status: WithdrawalStatus
   requested_at: string

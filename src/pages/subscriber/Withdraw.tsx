@@ -66,6 +66,11 @@ export default function SubscriberWithdraw() {
         <div>
           <label className="label">Valor do saque</label>
           <input className="input" required inputMode="decimal" placeholder="50,00" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          {!!Number(amount.replace(',', '.')) && (
+            <p className="text-xs text-white/40 mt-1">
+              Taxa de saque de 3%: você recebe {formatBRL(Number(amount.replace(',', '.')) * 0.97)} via Pix.
+            </p>
+          )}
         </div>
         <div>
           <label className="label">Chave Pix</label>
@@ -75,7 +80,7 @@ export default function SubscriberWithdraw() {
         <button type="submit" disabled={loading} className="btn-gold w-full">{loading ? 'Enviando...' : 'Solicitar saque'}</button>
         <p className="text-xs text-white/40 text-center">
           Saques passam por análise manual de segurança antes do pagamento. Todo bônus de indicação (assinatura, consumo ou indicação de parceiro) fica
-          disponível na hora, qualquer que seja a forma de pagamento. Limite de R$ 1.000,00 a cada 30 dias.
+          disponível na hora, qualquer que seja a forma de pagamento. Taxa de saque de 3%. Limite de R$ 1.000,00 a cada 30 dias.
         </p>
       </form>
     </div>

@@ -52,6 +52,7 @@ const PartnerProducts = lazy(() => import('./pages/partner/Products'))
 const PartnerPromotions = lazy(() => import('./pages/partner/Promotions'))
 const PartnerProductOrders = lazy(() => import('./pages/partner/ProductOrders'))
 const PartnerAdvertiser = lazy(() => import('./pages/partner/Advertiser'))
+const PartnerSignupCoupons = lazy(() => import('./pages/partner/SignupCoupons'))
 const PartnerReservations = lazy(() => import('./pages/partner/Reservations'))
 const PartnerNotifications = lazy(() => import('./pages/partner/Notifications'))
 const PartnerHistory = lazy(() => import('./pages/partner/History'))
@@ -143,6 +144,7 @@ export default function App() {
           <Route path="parceiros/:id" element={<PartnerNetworkCatalog />} />
           <Route path="compras" element={<PartnerPurchases />} />
           <Route path="anunciante" element={<PartnerAdvertiser />} />
+          <Route path="cupons" element={<PartnerSignupCoupons />} />
           <Route path="indicacoes" element={<PartnerReferrals />} />
           <Route path="reservas" element={<PartnerReservations />} />
           <Route path="notificacoes" element={<PartnerNotifications />} />

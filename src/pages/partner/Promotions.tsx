@@ -81,8 +81,8 @@ export default function PartnerPromotions() {
     setError(null)
 
     const discountPct = form.isCoupon ? Number(form.discountPct || 0) : null
-    if (form.isCoupon && (discountPct === null || discountPct < 50 || discountPct > 100)) {
-      setError('Pra oferecer como cupom, o desconto precisa ser entre 50% e 100%.')
+    if (form.isCoupon && (discountPct === null || discountPct < 0 || discountPct > 100)) {
+      setError('Pra oferecer como cupom, o desconto precisa ser entre 0% e 100%.')
       return
     }
     if (form.isCoupon && Number(form.normal_price || 0) <= 0) {
@@ -225,17 +225,17 @@ export default function PartnerPromotions() {
             Oferecer como cupom (Brinde)
           </label>
           <p className="text-xs text-white/40">
-            Produto marcado como cupom entra na cota mensal de 10 cupons do assinante/comerciante (até 1 por mês neste
-            seu estabelecimento). O desconto do cupom é calculado sobre o <strong>preço normal</strong> — se não for 100%,
-            a pessoa paga a diferença.
+            Produto marcado como cupom entra na cota de brindes do assinante/comerciante: até 1 por mês no seu
+            estabelecimento, sem limite de uso em estabelecimentos diferentes. O desconto do cupom é calculado sobre o{' '}
+            <strong>preço normal</strong> — se não for 100%, a pessoa paga a diferença.
           </p>
           {form.isCoupon && (
             <div>
-              <label className="label !text-xs">Desconto do cupom (50% a 100%)</label>
+              <label className="label !text-xs">Desconto do cupom (0% a 100%)</label>
               <input
                 className="input !py-2 text-sm !w-32"
                 type="number"
-                min={50}
+                min={0}
                 max={100}
                 step={1}
                 placeholder="100"

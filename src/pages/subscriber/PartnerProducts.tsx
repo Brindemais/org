@@ -45,12 +45,13 @@ export default function SubscriberPartnerProducts() {
   // normal), não do preço assinante. Reaproveita o mesmo modal de
   // checkout (Pix/cartão/saldo), só que com 1 item fixo em vez do carrinho.
   const [couponPromo, setCouponPromo] = useState<Promotion | null>(null)
-  const [couponStatus, setCouponStatus] = useState<{ used_this_month: number; remaining: number; is_first_free: boolean; tier: string } | null>(null)
+  const [couponUsedThisPartner, setCouponUsedThisPartner] = useState(false)
 
   function loadCouponStatus() {
+    if (!id) return
     supabase.rpc('coupon_status').then(({ data }) => {
-      const row = Array.isArray(data) ? data[0] : data
-      if (row) setCouponStatus(row)
+      const rows = (data as { partner_id: string }[]) ?? []
+      setCouponUsedThisPartner(rows.some((r) => r.partner_id === id))
     })
   }
 
@@ -71,7 +72,7 @@ export default function SubscriberPartnerProducts() {
   useEffect(() => { load() }, [id])
 
   function isCouponEligible(p: Promotion) {
-    return !!p.normal_price && p.normal_price > 0 && p.discount_pct != null && p.discount_pct >= 50 && p.discount_pct <= 100
+    return !!p.normal_price && p.normal_price > 0 && p.discount_pct != null && p.discount_pct >= 0 && p.discount_pct <= 100
   }
 
   function couponPrice(p: Promotion) {
@@ -237,9 +238,7 @@ export default function SubscriberPartnerProducts() {
       EMPTY_CART: 'Adicione pelo menos um produto ao carrinho.',
       COUPON_NOT_ELIGIBLE: 'Esse produto não está mais disponível como cupom.',
       COUPON_SINGLE_ITEM_ONLY: 'O cupom só pode ser usado em 1 produto por vez.',
-      COUPON_MONTHLY_LIMIT: 'Você já usou seus 10 cupons deste mês. Volta no mês que vem!',
-      COUPON_PARTNER_ALREADY_USED: 'Você já usou um cupom neste estabelecimento este mês — só 1 por parceiro.',
-      NOT_QUALIFIED_VIP: 'A partir do 2º cupom, é preciso estar qualificado no mínimo VIP (10 indicados diretos ativos no mês). Veja seu progresso em Indique aqui.',
+      COUPON_PARTNER_ALREADY_USED: 'Você já usou um cupom neste estabelecimento este mês — só 1 por parceiro, sem limite em outros estabelecimentos.',
     }
     return map[message ?? ''] ?? 'Não foi possível iniciar a compra. Tente novamente.'
   }
@@ -269,16 +268,12 @@ export default function SubscriberPartnerProducts() {
         <Link to="/app/produtos/compras" className="btn-dark !px-3 !py-2 text-xs gap-1.5 shrink-0"><ShoppingBag size={14} /> Minhas compras</Link>
       </div>
 
-      {couponStatus && (
-        <p className="text-xs text-gold-300 bg-gold-400/10 rounded-lg px-3 py-2 flex items-center gap-1.5">
-          <Ticket size={13} className="shrink-0" />
-          {couponStatus.is_first_free
-            ? 'Seu 1º cupom é sempre livre, sem precisar ser VIP.'
-            : couponStatus.tier === 'none'
-              ? `Cupons este mês: ${couponStatus.used_this_month}/10 — a partir do 2º é preciso estar qualificado VIP.`
-              : `Cupons este mês: ${couponStatus.used_this_month}/10 disponíveis.`}
-        </p>
-      )}
+      <p className="text-xs text-gold-300 bg-gold-400/10 rounded-lg px-3 py-2 flex items-center gap-1.5">
+        <Ticket size={13} className="shrink-0" />
+        {couponUsedThisPartner
+          ? 'Você já usou um cupom neste estabelecimento este mês.'
+          : 'Até 1 cupom por mês neste estabelecimento — sem limite em estabelecimentos diferentes.'}
+      </p>
 
       <div className="grid grid-cols-2 gap-3">
         {products.map((p) => {
@@ -326,7 +321,7 @@ export default function SubscriberPartnerProducts() {
               {isCouponEligible(p) && !inCart && (
                 <button
                   type="button"
-                  disabled={!p.quantity || couponStatus?.remaining === 0 || (!couponStatus?.is_first_free && couponStatus?.tier === 'none')}
+                  disabled={!p.quantity || couponUsedThisPartner}
                   onClick={() => openCoupon(p)}
                   className="btn-dark w-full !py-1.5 text-xs mt-1.5 gap-1.5 disabled:opacity-40"
                 >
