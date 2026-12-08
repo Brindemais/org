@@ -1,21 +1,18 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { Check, Copy, KeyRound, ShieldCheck, Store } from 'lucide-react'
+import { Check, KeyRound, ShieldCheck, Store } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { LogoBadge } from '../../components/layout/Logo'
 import { ReferralFields } from '../../components/ui/ReferralFields'
 import { ImageUpload } from '../../components/ui/ImageUpload'
 import { PARTNER_CATEGORIES } from '../../lib/types'
-import { isValidEmail, isValidPhone, isValidCpfCnpj, maskCEP, maskPhone, formatBRL } from '../../lib/format'
+import { isValidEmail, isValidPhone, isValidCpfCnpj, maskCEP, maskPhone } from '../../lib/format'
 
-type Step = 1 | 2 | 3
-
-const FEE_AMOUNT = 149.9
+type Step = 1 | 2
 
 const STEPS = [
   { n: 1, label: 'Cadastro', icon: Store },
   { n: 2, label: 'Confirmar e-mail', icon: KeyRound },
-  { n: 3, label: 'Pagamento', icon: ShieldCheck },
 ]
 
 function partnerSignupErrorMessage(message: string): string {
@@ -38,11 +35,11 @@ function partnerSignupErrorMessage(message: string): string {
   return 'Erro ao concluir cadastro: ' + message
 }
 
-// Cadastro de parceiro já cria o login e cobra a taxa de anunciante na
-// hora, igual o cadastro de assinante — não fica mais esperando a equipe
-// aprovar pra só então convidar e cobrar. A aprovação do admin continua
-// existindo (partners.status), só que agora ela controla a visibilidade
-// pública do estabelecimento, não o acesso ao painel nem o pagamento.
+// Cadastro de parceiro já cria o login e libera o painel na hora, sem
+// taxa nenhuma pra pagar (complete_partner_signup já nasce com
+// is_advertiser=true). A aprovação do admin continua existindo
+// (partners.status), só que ela controla só a visibilidade pública do
+// estabelecimento, não o acesso ao painel.
 export default function PartnerSignup() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
@@ -80,10 +77,6 @@ export default function PartnerSignup() {
 
   const [code, setCode] = useState('')
   const [resent, setResent] = useState(false)
-
-  const [pixCode, setPixCode] = useState('')
-  const [pixQrCode, setPixQrCode] = useState('')
-  const [copied, setCopied] = useState(false)
 
   async function runCompletePartnerSignup(): Promise<string | null> {
     const { data, error: rpcError } = await supabase.rpc('complete_partner_signup', {
@@ -129,33 +122,6 @@ export default function PartnerSignup() {
       body: { partner_id: partnerId },
       headers: { Authorization: `Bearer ${sessionData.session?.access_token}` },
     }).catch(() => null)
-  }
-
-  async function activateFeePayment(partnerId: string) {
-    const { data: userRes } = await supabase.auth.getUser()
-    const uid = userRes.user?.id
-    if (!uid) return false
-
-    const { data: payment, error: payErr } = await supabase.from('payments').insert({
-      subscriber_id: uid,
-      partner_id: partnerId,
-      amount: FEE_AMOUNT,
-      type: 'partner_fee',
-      payment_method: 'pix',
-    }).select('id').single()
-    if (payErr || !payment) {
-      setError('Não foi possível gerar o Pix. Tente novamente.')
-      return false
-    }
-
-    const { data: charge, error: chargeError } = await supabase.functions.invoke('asaas-create-pix-charge', { body: { payment_id: payment.id } })
-    if (chargeError || !charge?.pix_code) {
-      setError(charge?.error === 'MISSING_CPF' ? 'Confira o CNPJ/CPF informado no cadastro antes de continuar.' : 'Não foi possível gerar o Pix. Tente novamente em instantes.')
-      return false
-    }
-    setPixCode(charge.pix_code)
-    setPixQrCode(charge.pix_qr_code ?? '')
-    return true
   }
 
   async function handleStep1(e: FormEvent) {
@@ -212,10 +178,8 @@ export default function PartnerSignup() {
       if (!partnerId) { setLoading(false); return }
       await saveExtras(partnerId)
       await linkAsaasSubaccount(partnerId)
-      const paid = await activateFeePayment(partnerId)
       setLoading(false)
-      if (!paid) return
-      setStep(3)
+      navigate('/parceiro')
       return
     }
     setLoading(false)
@@ -236,10 +200,8 @@ export default function PartnerSignup() {
     if (!partnerId) { setLoading(false); return }
     await saveExtras(partnerId)
     await linkAsaasSubaccount(partnerId)
-    const paid = await activateFeePayment(partnerId)
     setLoading(false)
-    if (!paid) return
-    setStep(3)
+    navigate('/parceiro')
   }
 
   async function resendCode() {
@@ -249,12 +211,6 @@ export default function PartnerSignup() {
       setResent(true)
       setTimeout(() => setResent(false), 4000)
     }
-  }
-
-  function copyPix() {
-    navigator.clipboard.writeText(pixCode)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
   }
 
   return (
@@ -287,7 +243,8 @@ export default function PartnerSignup() {
               <h1 className="font-display text-xl font-semibold text-ink-950">Quero ser parceiro</h1>
               <p className="text-sm text-black/50 mt-1">Preencha os dados do seu estabelecimento e ative sua conta agora.</p>
               <p className="text-xs text-black/40 mt-2 bg-gold-400/10 text-gold-700 rounded-lg px-3 py-2">
-                Taxa de anunciante: {formatBRL(FEE_AMOUNT)}/mês, mesmo valor da assinatura Brinde Mais. Paga por Pix ao final deste cadastro, libera sua área de anunciante no painel do parceiro.
+                Sem taxa nenhuma — seu painel libera direto ao concluir o cadastro. Só fica pendente a verificação da
+                sua conta Asaas, exigida pra receber repasses e cadastrar produto com preço.
               </p>
             </div>
 
@@ -416,11 +373,11 @@ export default function PartnerSignup() {
             <p className="flex items-start gap-2 text-xs text-black/45">
               <ShieldCheck size={14} className="shrink-0 mt-0.5" />
               O estabelecimento só aparece publicamente na plataforma depois da análise e aprovação da nossa equipe.
-              O pagamento da taxa e o acesso ao painel já ficam liberados assim que você concluir este cadastro.
+              O acesso ao painel já fica liberado, sem custo, assim que você concluir este cadastro.
             </p>
 
             {error && <p className="text-sm text-red-500">{error}</p>}
-            <button type="submit" disabled={loading || !referralValid} className="btn-gold w-full">{loading ? 'Enviando...' : 'Continuar para pagamento'}</button>
+            <button type="submit" disabled={loading || !referralValid} className="btn-gold w-full">{loading ? 'Enviando...' : 'Criar minha conta'}</button>
             <p className="text-center text-sm text-black/40">Já é parceiro? <Link to="/entrar/parceiro" className="text-gold-600">Entrar</Link></p>
           </form>
         )}
@@ -449,29 +406,6 @@ export default function PartnerSignup() {
               {resent ? 'Código reenviado!' : 'Não recebeu? Reenviar código'}
             </button>
           </form>
-        )}
-
-        {step === 3 && (
-          <div className="card-light space-y-5 text-center">
-            <h1 className="font-display text-xl font-semibold text-ink-950">Pagamento via Pix</h1>
-            <div className="w-44 h-44 mx-auto rounded-xl bg-white border border-black/10 p-3 flex items-center justify-center overflow-hidden">
-              {pixQrCode ? (
-                <img src={`data:image/png;base64,${pixQrCode}`} alt="QR Code Pix" className="w-full h-full object-contain" />
-              ) : (
-                <div className="w-full h-full bg-[repeating-linear-gradient(45deg,#111_0,#111_4px,#fff_4px,#fff_8px)] opacity-80 rounded" />
-              )}
-            </div>
-            <p className="text-sm text-black/50">Escaneie o QR Code ou copie o código Pix abaixo para pagar {formatBRL(FEE_AMOUNT)}.</p>
-            <button onClick={copyPix} className="btn-dark-light w-full !py-2.5 text-sm gap-2">
-              <Copy size={14} /> {copied ? 'Código copiado!' : 'Copiar código Pix'}
-            </button>
-            <div className="rounded-lg bg-black/5 border border-black/10 p-3 text-[10px] text-black/40 break-all">{pixCode}</div>
-            <p className="text-xs text-black/40">
-              A confirmação é automática assim que a Asaas identificar o pagamento, normalmente em poucos segundos. Seu
-              painel libera sozinho, não precisa voltar aqui.
-            </p>
-            <button onClick={() => navigate('/parceiro')} className="btn-gold w-full">Ir para o painel</button>
-          </div>
         )}
       </div>
     </div>

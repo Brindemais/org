@@ -1,12 +1,9 @@
 import { Link } from 'react-router-dom'
 import { useState } from 'react'
-import { ChevronDown, ChevronRight, Megaphone, Users2, TrendingUp, Gift, BarChart3, Repeat, Store, ShieldCheck, CreditCard, CheckCircle2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, Megaphone, Users2, TrendingUp, Gift, BarChart3, Repeat, Store, ShieldCheck, CheckCircle2 } from 'lucide-react'
 import { Logo, LogoBadge } from '../../components/layout/Logo'
 import { ResponsiveContainer } from '../../components/ui/ResponsiveContainer'
 import { SectionTitle } from '../../components/ui/SectionTitle'
-import { formatBRL } from '../../lib/format'
-
-const FEE_AMOUNT = 149.9
 
 const BENEFITS = [
   { icon: Users2, title: 'Exposição pra novos clientes', desc: 'Seu estabelecimento aparece pra toda a comunidade de assinantes Brinde Mais da sua região.' },
@@ -19,14 +16,14 @@ const BENEFITS = [
 
 const STEPS = [
   { icon: Store, title: 'Cadastre seu negócio', desc: 'Dados do estabelecimento, responsável e categoria.' },
-  { icon: CreditCard, title: 'Pague a taxa de anunciante', desc: `${formatBRL(FEE_AMOUNT)}/mês via Pix, direto no cadastro.` },
-  { icon: ShieldCheck, title: 'Aguarde a aprovação', desc: 'Nossa equipe analisa e libera a visibilidade pública.' },
-  { icon: CheckCircle2, title: 'Apareça na rede', desc: 'Assinantes da sua região passam a ver seu negócio no app.' },
+  { icon: CheckCircle2, title: 'Painel liberado na hora', desc: 'Sem taxa nenhuma — confirme o e-mail e seu escritório já está ativo.' },
+  { icon: ShieldCheck, title: 'Verifique sua conta Asaas', desc: 'Só isso fica pendente, pra receber repasse e cadastrar produto com preço.' },
+  { icon: Megaphone, title: 'Apareça na rede', desc: 'Depois da aprovação da nossa equipe, assinantes da sua região passam a ver seu negócio no app.' },
 ]
 
 const FAQ = [
-  { q: 'Quanto custa ser parceiro?', a: `A taxa de anunciante é de ${formatBRL(FEE_AMOUNT)}/mês, o mesmo valor da assinatura do consumidor. Ela libera sua área de anunciante no painel do parceiro: cadastro de brindes, promoções e relatórios.` },
-  { q: 'Quando meu negócio aparece pra assinantes?', a: 'Depois que o cadastro é enviado e a taxa é paga, nossa equipe analisa as informações do estabelecimento. Assim que aprovado, o negócio passa a aparecer nas buscas e listagens públicas da plataforma.' },
+  { q: 'Quanto custa ser parceiro?', a: 'Não custa nada. O painel do parceiro (cadastro de brindes, promoções e relatórios) é liberado sem taxa, direto ao concluir o cadastro e confirmar o e-mail. Só fica pendente a verificação da conta Asaas, exigida pra receber repasse de vendas e cadastrar produto com preço.' },
+  { q: 'Quando meu negócio aparece pra assinantes?', a: 'Depois que o cadastro é enviado, nossa equipe analisa as informações do estabelecimento. Assim que aprovado, o negócio passa a aparecer nas buscas e listagens públicas da plataforma.' },
   { q: 'Que tipo de negócio pode participar?', a: 'Bares, restaurantes, adegas, distribuidoras e estabelecimentos do setor de bebidas e alimentação em geral. A categoria é informada no cadastro.' },
   { q: 'Como funciona o brinde mensal do meu negócio?', a: 'Você define um item do seu cardápio ou estoque como brinde, com estoque próprio controlado pelo seu painel. Assinantes que escolherem seu estabelecimento retiram esse item mediante código de confirmação.' },
   { q: 'Preciso oferecer desconto pra todo mundo?', a: 'Os descontos e promoções que você cadastra valem só pra assinantes ativos da Brinde Mais, não pro público em geral.' },
@@ -137,11 +134,9 @@ export default function PartnerLanding() {
       <section className="border-t border-black/10 py-16 bg-surface-subtle">
         <ResponsiveContainer narrow>
           <div className="card-light text-center max-w-md mx-auto">
-            <p className="text-xs font-bold uppercase text-black/40 tracking-wide">Taxa de anunciante</p>
-            <p className="font-display text-4xl font-semibold text-ink-950 mt-2">
-              {formatBRL(FEE_AMOUNT)}<span className="text-sm font-medium text-black/40">/mês</span>
-            </p>
-            <p className="text-sm text-black/50 mt-2 mb-6">Mesmo valor da assinatura do consumidor. Paga via Pix, direto no cadastro.</p>
+            <p className="text-xs font-bold uppercase text-black/40 tracking-wide">Taxa de ativação</p>
+            <p className="font-display text-4xl font-semibold text-ink-950 mt-2">Grátis</p>
+            <p className="text-sm text-black/50 mt-2 mb-6">Seu painel de parceiro é liberado direto no cadastro, sem mensalidade nenhuma.</p>
             <Link to="/seja-parceiro/cadastro" className="btn-gold w-full">Quero ser parceiro</Link>
           </div>
         </ResponsiveContainer>
