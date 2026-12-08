@@ -4,7 +4,6 @@ import { Link } from 'react-router-dom'
 import { DashboardShell, type DashNavItem } from './DashboardShell'
 import { useAuth } from '../../contexts/AuthContext'
 import { supabase } from '../../lib/supabase'
-import { PartnerFeeGate } from '../partner/PartnerFeeGate'
 
 const NAV: DashNavItem[] = [
   { to: '/parceiro', label: 'Dashboard', icon: LayoutDashboard, end: true },
@@ -79,24 +78,6 @@ export function PartnerShell() {
     await refreshProfile()
   }
 
-  // Only new-signup partners carry requires_fee (see 0035) — existing
-  // approved partners never see this, and it lifts on its own once
-  // is_advertiser flips (confirm_payment, admin-confirmed like every
-  // other payment on the platform).
-  const isAdvertiserActive = !!partner?.is_advertiser && (!partner.advertiser_expires_at || new Date(partner.advertiser_expires_at) > new Date())
-  if (partner?.requires_fee && !isAdvertiserActive) {
-    return <PartnerFeeGate />
-  }
-
-  // Aviso de vencimento próximo (até 7 dias) da taxa de anunciante — só
-  // enquanto ela ainda está ativa; depois de vencer de verdade, o painel
-  // inteiro já fica bloqueado pelo PartnerFeeGate acima, então não faz
-  // sentido mostrar os dois ao mesmo tempo.
-  const daysLeft = isAdvertiserActive && partner?.advertiser_expires_at
-    ? Math.ceil((new Date(partner.advertiser_expires_at).getTime() - Date.now()) / 86400000)
-    : null
-  const showExpiryBanner = daysLeft !== null && daysLeft <= 7
-
   // Subconta Asaas criada mas ainda sem confirmação de que o parceiro
   // terminou a verificação (link que a própria Asaas manda por e-mail —
   // a API não devolve esse link pra gente embutir direto, só dispara o
@@ -108,17 +89,8 @@ export function PartnerShell() {
   // preço. Separado do banner de "criada mas não verificada" acima.
   const showAsaasPendingBanner = (!partner?.asaas_subaccount_status || partner?.asaas_subaccount_status === 'pending' || partner?.asaas_subaccount_status === 'failed') && !asaasDismissed
 
-  const banner = (showExpiryBanner || showAsaasPendingBanner || showAsaasBanner || showAsaasRejectedBanner) ? (
+  const banner = (showAsaasPendingBanner || showAsaasBanner || showAsaasRejectedBanner) ? (
     <>
-      {showExpiryBanner && (
-        <div className="bg-red-600 text-white px-4 lg:px-8 py-2.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center text-sm font-medium">
-          <AlertTriangle size={15} className="shrink-0" />
-          <span>
-            {daysLeft === 0 ? 'Sua taxa de anunciante vence hoje.' : daysLeft === 1 ? 'Sua taxa de anunciante vence amanhã.' : `Sua taxa de anunciante vence em ${daysLeft} dias.`}
-          </span>
-          <Link to="/parceiro/anunciante" className="underline font-semibold whitespace-nowrap">Renovar agora</Link>
-        </div>
-      )}
       {showAsaasPendingBanner && (
         <div className="bg-red-600 text-white px-4 lg:px-8 py-2.5 text-sm font-medium">
           <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center">
